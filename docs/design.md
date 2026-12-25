@@ -108,7 +108,8 @@ itself reacts is not covered.
   API has not been checked on the real device. The Shelly covers any gaps.
 - **How Venus reacts when the meter leaves:** that the alarm appears, and what the MultiPlus does then, has not been
   observed on the installation yet.
-- **Real phase values:** so far ESS saw three equal phases. With phase compensation the sum counts, but how the setpoints
-  are distributed across the MultiPlus units should still be checked once after switching over.
+- **Real phase values:** the replaced driver reported three equal phases. In the first minutes after switching over, the
+  setpoints of the three MultiPlus units stayed close together (391, 430 and 416 W) although the phases differed by about
+  200 W. This has not been observed at high power yet.
 - **A lasting difference between the sources** is reported as `/Sources/Deviation` but triggers nothing. With only two
   sources there is no telling which one is wrong.

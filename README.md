@@ -5,8 +5,8 @@
 
 Grid meter driver for Victron Venus OS that keeps working when one of its sources fails.
 
-**Status:** runs in tests with a real broker and D-Bus, and has run alongside the old driver on a GX device without
-registering. It has not controlled a battery yet.
+**Status:** in use on one GX device since 2026-12-25. Failures have been tested with a real broker and D-Bus, but not yet
+provoked on that device.
 
 | Source | Path | Role |
 |---|---|---|
