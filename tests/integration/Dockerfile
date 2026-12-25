@@ -1,4 +1,4 @@
-# Same Python version as Venus OS 3.8x, plus D-Bus, Mosquitto and Victron's library.
+# D-Bus, Mosquitto and Victron's library. The Python here is newer than the 3.12 of Venus OS 3.8x, on which the unit tests run.
 # docker build -t venus-grid-meter-test tests/integration
 # docker run --rm -v "$PWD:/repo:ro" venus-grid-meter-test
 FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
