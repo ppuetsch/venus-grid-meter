@@ -37,6 +37,13 @@ def ehzmeldung_lesen(nutzlast: bytes) -> Ehzmeldung:
     return Ehzmeldung(leistung=None, staende=_staende(sml))
 
 
+def tasmota_status_lesen(antwort: bytes) -> Ehzmeldung:
+    """Antwort der Web-API auf „Status 8“. Ob die Werte frisch sind, verrät sie nicht."""
+    sensoren = als_objekt(json_objekt_lesen(antwort).get("StatusSNS"))
+    sml = als_objekt(sensoren.get("SML"))
+    return Ehzmeldung(leistung=_leistung(sml), staende=_staende(sml))
+
+
 def _leistung(sml: JsonObjekt) -> Watt:
     return als_zahl(sml.get("Power_curr"), HOECHSTLEISTUNG)
 

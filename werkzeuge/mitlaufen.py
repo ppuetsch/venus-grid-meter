@@ -12,7 +12,7 @@ from time import monotonic
 
 from venus_grid_meter.dbus_werte import dbus_werte
 from venus_grid_meter.ehz import Ehzmeldung
-from venus_grid_meter.ehz_empfang import ehz_empfang_starten
+from venus_grid_meter.ehz_quelle import ehz_quelle_starten
 from venus_grid_meter.konfiguration import konfiguration_laden
 from venus_grid_meter.messreihe import Sekunden
 from venus_grid_meter.messwerte import Phasen
@@ -28,7 +28,7 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     konfiguration = konfiguration_laden(Path(sys.argv[1]))
     messungen: Messungen = SimpleQueue()
-    ehz_empfang_starten(konfiguration.broker, messungen.put)
+    ehz_quelle_starten(konfiguration, messungen.put)
     shelly_abfrage_starten(konfiguration.shelly_adresse, messungen.put)
     _mitschreiben(messungen, dauer=float(sys.argv[2]))
 

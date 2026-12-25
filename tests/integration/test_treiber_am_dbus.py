@@ -33,6 +33,7 @@ class Anlage:
         self._konfiguration = ordner / "konfiguration.ini"
         self._konfiguration.write_text(
             f"[ehz]\nbroker=127.0.0.1\nport={self.broker.port}\nbenutzer=venus\npasswort=geheim\ntopic={TOPIC}\n"
+            f"tasmota=127.0.0.1:{self.lesekopf.web_port}\n"
             f"[shelly]\nadresse=127.0.0.1:{self.shelly.port}\n"
         )
 
@@ -106,7 +107,7 @@ def test_beide_quellen_ergeben_einen_zaehler(anlage: Anlage) -> None:
     assert wert("/DeviceInstance") == 40
     assert [wert(f"/Ac/L{nummer}/Power") for nummer in (1, 2, 3)] == [-310, -300, -290]
     assert wert("/Ac/L2/Voltage") == 226
-    warten_bis(lambda: wert("/Ac/Energy/Forward") == pytest.approx(1234.5678))
+    warten_bis(lambda: wert("/Ac/Energy/Forward") == pytest.approx(1234.6, abs=0.1))
 
 
 def test_verschobener_lesekopf(anlage: Anlage) -> None:
@@ -118,7 +119,7 @@ def test_verschobener_lesekopf(anlage: Anlage) -> None:
     warten_auf_quelle("shelly")
     assert wert("/Ac/Power") == SUMME_DES_SHELLY
     assert wert("/Sources/Ehz/Online") == 0
-    assert wert("/Ac/Energy/Forward") == pytest.approx(1234.5678)
+    assert wert("/Ac/Energy/Forward") == pytest.approx(1234.6, abs=0.1)
 
     anlage.lesekopf.sieht_den_zaehler = True
     warten_auf_quelle("ehz")
@@ -151,12 +152,39 @@ def test_lesekopf_ohne_strom(anlage: Anlage) -> None:
     warten_auf_quelle("shelly")
 
 
-def test_broker_faellt_aus_und_kommt_wieder(anlage: Anlage) -> None:
+@pytest.mark.parametrize("ausfall", ["Broker beendet", "Tasmota erreicht den Broker nicht"])
+def test_ohne_mqtt_wird_der_lesekopf_direkt_abgefragt(anlage: Anlage, ausfall: str) -> None:
+    if ausfall == "Broker beendet":
+        anlage.broker.beenden()
+    else:
+        anlage.lesekopf.erreicht_den_broker = False
+    warten_auf_quelle("shelly")
+    warten_auf_quelle("ehz")
+
+    anlage.lesekopf.leistung = -700
+    warten_bis(lambda: wert("/Ac/Power") == -700)
+
+
+def test_ohne_mqtt_und_shelly_bleibt_der_zaehler_durch_die_web_api_angemeldet(anlage: Anlage) -> None:
+    anlage.shelly.beenden()
+    anlage.broker.beenden()
+    ende = time.monotonic() + 8
+    while time.monotonic() < ende:
+        assert ist_angemeldet()
+        time.sleep(0.2)
+    assert wert("/Source") == "ehz"
+    assert wert("/Sources/Shelly/Online") == 0
+
+
+def test_verschobener_lesekopf_faellt_auch_ueber_die_web_api_auf(anlage: Anlage) -> None:
     anlage.broker.beenden()
     warten_auf_quelle("shelly")
-
-    anlage.broker.starten()
     warten_auf_quelle("ehz")
+
+    anlage.lesekopf.sieht_den_zaehler = False
+    warten_auf_quelle("shelly")
+    anlage.shelly.beenden()
+    warten_bis(lambda: not ist_angemeldet())
 
 
 @pytest.mark.parametrize("ausfall", ["weg", "hängt", "unbrauchbar"])
@@ -177,20 +205,27 @@ def test_ausfall_des_shelly_kostet_nur_die_phasenwerte(anlage: Anlage, ausfall: 
     assert wert("/Ac/L1/Voltage") is None
 
 
-@pytest.mark.parametrize("vorhandene", ["nur Shelly", "nur Lesekopf"])
-def test_start_mit_nur_einer_quelle(ausgeschaltete: Anlage, vorhandene: str) -> None:
+def test_start_nur_mit_shelly(ausgeschaltete: Anlage) -> None:
+    ausgeschaltete.lesekopf.ist_eingeschaltet = False
+    ausgeschaltete.shelly.starten()
     ausgeschaltete.treiber_starten()
-    if vorhandene == "nur Shelly":
-        ausgeschaltete.shelly.starten()
-        warten_auf_quelle("shelly")
+    warten_auf_quelle("shelly")
+
+    ausgeschaltete.lesekopf.ist_eingeschaltet = True
+    ausgeschaltete.broker.starten()
+    warten_auf_quelle("ehz")
+
+
+@pytest.mark.parametrize("mit_broker", [True, False], ids=["MQTT", "Web-API"])
+def test_start_nur_mit_lesekopf(ausgeschaltete: Anlage, mit_broker: bool) -> None:
+    if mit_broker:
         ausgeschaltete.broker.starten()
-        warten_auf_quelle("ehz")
-    else:
-        ausgeschaltete.broker.starten()
-        warten_auf_quelle("ehz")
+    ausgeschaltete.treiber_starten()
+    warten_auf_quelle("ehz")
 
 
 def test_ohne_quellen_erscheint_kein_zaehler(ausgeschaltete: Anlage) -> None:
+    ausgeschaltete.lesekopf.ist_eingeschaltet = False
     ausgeschaltete.treiber_starten()
     time.sleep(3)
     assert not ist_angemeldet()

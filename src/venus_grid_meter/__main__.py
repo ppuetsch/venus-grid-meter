@@ -15,7 +15,7 @@ from gi.repository import GLib
 
 from venus_grid_meter.dbus_werte import dbus_werte
 from venus_grid_meter.ehz import Ehzmeldung
-from venus_grid_meter.ehz_empfang import ehz_empfang_starten
+from venus_grid_meter.ehz_quelle import ehz_quelle_starten
 from venus_grid_meter.konfiguration import Konfiguration, konfiguration_laden
 from venus_grid_meter.messreihe import Zeitpunkt
 from venus_grid_meter.messwerte import Phasen
@@ -60,7 +60,7 @@ def main() -> None:
 
 def _messen_und_melden(konfiguration: Konfiguration) -> None:
     treiber = Treiber()
-    ehz_empfang_starten(konfiguration.broker, _im_hauptthread(treiber.ehz_empfangen))
+    ehz_quelle_starten(konfiguration, _im_hauptthread(treiber.ehz_empfangen))
     shelly_abfrage_starten(konfiguration.shelly_adresse, _im_hauptthread(treiber.shelly_empfangen))
     GLib.timeout_add(TAKT_MILLISEKUNDEN, _oder_beenden(treiber.takt, wiederholen=True))
     GLib.MainLoop().run()

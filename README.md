@@ -10,19 +10,21 @@ registering. It has not controlled a battery yet.
 
 | Source | Path | Role |
 |---|---|---|
-| Utility meter, read by a Tasmota IR head | MQTT | leads: calibrated total power and energy counters |
+| Utility meter, read by a Tasmota IR head | MQTT, or Tasmota's web API when MQTT is silent | leads: calibrated total power and energy counters |
 | Shelly 3EM (Gen1) | HTTP, polled directly | adds power, current and voltage per phase, takes over when the head goes quiet |
 
 | Failure | What Venus sees |
 |---|---|
-| IR head moved, Tasmota or broker down | Shelly values after at most about 4 seconds |
+| IR head moved or Tasmota down | Shelly values after at most about 4 seconds |
+| MQTT broker down | Shelly values for about 10 seconds, then the utility meter again through Tasmota's web API |
 | Shelly down | total from the utility meter, split evenly, no phase voltages or currents |
 | Both down | the meter leaves the D-Bus after about 5 seconds, so ESS stops regulating on an old value |
 | Source back | used again without a restart |
 
 **The trap this driver avoids:** Tasmota repeats the last meter value in its periodic telemetry message even when the IR
 head no longer sees the meter. A driver that trusts this message keeps reporting, say, 3 kW import, and ESS discharges
-the battery against it. Here only the messages Tasmota sends for each freshly decoded value count.
+the battery against it. Here only the messages Tasmota sends for each freshly decoded value count. The web API
+repeats old values too, so a value read there counts only if it differs from the previous one.
 
 It is written for one specific installation. The reasons behind each rule are in
 [docs/fachlogik.md](docs/fachlogik.md) (German).

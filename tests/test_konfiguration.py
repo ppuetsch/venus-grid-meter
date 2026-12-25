@@ -10,6 +10,7 @@ BEISPIEL = Path(__file__).parent.parent / "konfiguration.beispiel.ini"
 def test_beispiel_ist_gueltig() -> None:
     assert konfiguration_laden(BEISPIEL) == Konfiguration(
         broker=Broker("192.0.2.10", 1883, "venus", "geheim", "tele/tasmota_123456/SENSOR"),
+        tasmota_adresse="192.0.2.11",
         shelly_adresse="192.0.2.20",
     )
 

@@ -47,11 +47,12 @@ class Netzzaehler:
         self._zuletzt_gemeldet: Zeitpunkt | None = None
 
     def ehz_empfangen(self, jetzt: Zeitpunkt, meldung: Ehzmeldung) -> Netzstand | None:
+        if meldung.leistung is not None:
+            self._ehz.aufnehmen(jetzt, meldung.leistung)
         if meldung.staende is not None:
             self._staende_merken(jetzt, meldung.staende)
         if meldung.leistung is None:
             return None
-        self._ehz.aufnehmen(jetzt, meldung.leistung)
         self._abweichung_verfolgen(jetzt, meldung.leistung)
         if not self._ehz_fuehrt(jetzt):
             return None

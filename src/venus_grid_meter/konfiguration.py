@@ -17,6 +17,7 @@ class Broker:
 @dataclass(frozen=True)
 class Konfiguration:
     broker: Broker
+    tasmota_adresse: str
     shelly_adresse: str
 
 
@@ -32,5 +33,6 @@ def konfiguration_laden(datei: Path) -> Konfiguration:
             passwort=ehz["passwort"],
             topic=ehz["topic"],
         ),
+        tasmota_adresse=ehz["tasmota"],
         shelly_adresse=parser["shelly"]["adresse"],
     )

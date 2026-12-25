@@ -14,6 +14,10 @@ def sammelmeldung(leistung: float, bezug_wh: float = 1_234_567.8, einspeisung_wh
     return json.dumps({"Time": "2026-12-25T08:08:20", "SML": werte}).encode()
 
 
+def tasmota_status(leistung: float, bezug_wh: float = 1_234_567.8, einspeisung_wh: float = 7_654_321.9) -> bytes:
+    return b'{"StatusSNS": ' + sammelmeldung(leistung, bezug_wh, einspeisung_wh) + b"}"
+
+
 def shelly_status(*leistungen: float, gueltig: bool = True) -> bytes:
     zaehler = [
         {"power": leistung, "pf": 0.5, "current": 1.5, "voltage": 225.0 + nummer, "is_valid": gueltig}

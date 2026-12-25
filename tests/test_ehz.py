@@ -1,11 +1,11 @@
 import contextlib
 
 import pytest
-from bausteine import einzelmeldung, sammelmeldung
+from bausteine import einzelmeldung, sammelmeldung, tasmota_status
 from hypothesis import given
 from hypothesis import strategies as st
 
-from venus_grid_meter.ehz import Ehzmeldung, ehzmeldung_lesen
+from venus_grid_meter.ehz import Ehzmeldung, ehzmeldung_lesen, tasmota_status_lesen
 from venus_grid_meter.messwerte import UnbrauchbareNachricht, Zaehlerstaende
 
 
@@ -65,3 +65,15 @@ def test_unbrauchbares_wird_abgewiesen(nutzlast: bytes) -> None:
 def test_beliebige_bytes_loesen_nie_einen_anderen_fehler_aus(nutzlast: bytes) -> None:
     with contextlib.suppress(UnbrauchbareNachricht):
         ehzmeldung_lesen(nutzlast)
+
+
+def test_web_api_liefert_leistung_und_zaehlerstaende() -> None:
+    assert tasmota_status_lesen(tasmota_status(-7, 1000, 2000)) == Ehzmeldung(-7, Zaehlerstaende(1, 2))
+
+
+@pytest.mark.parametrize(
+    "antwort", [b"", b'{"WARNING": "Need user=<username>"}', b'{"StatusSNS": {}}', sammelmeldung(5)]
+)
+def test_web_api_ohne_messwerte_ist_unbrauchbar(antwort: bytes) -> None:
+    with pytest.raises(UnbrauchbareNachricht):
+        tasmota_status_lesen(antwort)

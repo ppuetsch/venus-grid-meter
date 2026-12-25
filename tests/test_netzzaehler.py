@@ -109,6 +109,12 @@ def test_zaehlerstaende_ohne_sicht_auf_den_zaehler_zaehlen_nicht() -> None:
     assert gemeldet(zaehler.ehz_empfangen(1, frisch(5))).staende is None
 
 
+def test_leistung_und_zaehlerstaende_in_einer_meldung() -> None:
+    """So kommen sie von der Web-API."""
+    stand = gemeldet(Netzzaehler().ehz_empfangen(0, Ehzmeldung(leistung=5, staende=STAENDE)))
+    assert (stand.leistung, stand.staende) == (5, STAENDE)
+
+
 def test_verstummt_erst_nach_fuenf_sekunden_ohne_jede_quelle() -> None:
     zaehler = zaehler_mit_fuehrendem_ehz()
     assert not zaehler.ist_verstummt(5)

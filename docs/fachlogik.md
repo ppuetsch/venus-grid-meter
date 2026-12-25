@@ -14,7 +14,7 @@ Stand: 2026-12-25. Die Herkunft jeder Zahl steht in der Spalte „Grundlage“:
 | Nachrichten | `messwerte`, `ehz`, `shelly` | Bytes werden geprüfte Messwerte oder ein Fehler, nichts dazwischen |
 | Entscheidung | `messreihe`, `netzzaehler` | Keine Ein- und Ausgabe. Die Uhrzeit wird übergeben |
 | Venus | `dbus_werte`, `venus` | `dbus_werte` übersetzt nur, `venus` spricht mit dem D-Bus |
-| Ablauf | `ehz_empfang`, `shelly_abfrage`, `__main__` | Ein Thread je Quelle, entschieden und gemeldet wird nur im Hauptthread |
+| Ablauf | `ehz_quelle`, `ehz_empfang`, `ehz_abfrage`, `shelly_abfrage`, `__main__` | Ein Thread je Weg, entschieden und gemeldet wird nur im Hauptthread |
 
 Die beiden Quellen teilen nur Netzwerk und GX-Gerät. Der Shelly wird direkt gefragt, nicht über den Broker und nicht über
 Home Assistant.
@@ -36,6 +36,21 @@ Batterie immer weiter ins Entladen, bei Einspeisung ins Laden.
 Hier gilt: Leistung nur aus Einzelmeldungen, Zählerstände nur aus Sammelmeldungen, und auch die nur, solange
 Einzelmeldungen kommen. Nach einem Neustart meldet Tasmota nämlich 0 kWh, bis der erste Wert gelesen ist. Vom Broker
 aufbewahrte Nachrichten (retained) zählen nie, ihr Alter ist unbekannt.
+
+## Zweiter Weg zum Lesekopf
+
+Kommt über MQTT 2,5 s lang keine Einzelmeldung, fragt der Treiber Tasmota jede Sekunde direkt über die Web-API
+(`Status 8`). Maßgeblich ist, ob Werte ankommen, nicht ob der Broker verbunden ist: Auch ein laufender Broker nützt
+nichts, wenn Tasmota ihn nicht erreicht. Solange MQTT liefert, wird Tasmota nicht gefragt.
+
+Auch die Web-API nennt immer den letzten Wert, ob frisch oder nicht. Deshalb zählt ein Wert nur, wenn sich Leistung oder
+Zählerstand **seit der vorigen Abfrage geändert** haben. Nach einer Pause oder Störung fehlt der Vergleich, dann zählt
+erst die zweite Abfrage.
+
+Das genügt (gemessen): Von 577.000 Werten blieben 0,3 % drei Sekunden oder länger gleich und 0,03 % vier Sekunden oder
+länger, höchstens sechs. In diesen Fällen springt kurz der Shelly ein. Fehlt auch er, verschwindet der Zähler im
+seltensten Fall für einen Moment vom Bus. Die Messung umfasst nur Werte über 40 W. Bei kleinerer Leistung blieb der Wert
+in einer Stichprobe von einer Minute nie länger als 2 s gleich.
 
 ## Welche Quelle gilt
 
@@ -88,7 +103,8 @@ eingefrorenen Werten stehen zu bleiben.
 | Ausfall | Test |
 |---|---|
 | Lesekopf verschoben, ohne Strom, liefert Unsinn | `tests/integration`, `tests/test_netzzaehler.py` |
-| Broker beendet und wieder gestartet, fehlt beim Start | `tests/integration` |
+| Broker beendet, fehlt beim Start oder für Tasmota nicht erreichbar | `tests/integration`, `tests/test_ehz_quelle.py` |
+| Broker weg und Lesekopf verschoben, Broker und Shelly weg | `tests/integration`, `tests/test_ehz_abfrage.py` |
 | Shelly weg, hängt, liefert Unsinn, fehlt beim Start | `tests/integration`, `tests/test_shelly_abfrage.py` |
 | Beide Quellen weg und wieder da | `tests/integration` |
 | Treiber beendet, D-Bus beendet oder angehalten, Hauptthread hängt | `tests/integration` |
@@ -100,6 +116,8 @@ nachgebaut. Nicht abgedeckt ist, wie Venus selbst reagiert.
 
 ## Noch offen
 
+- **Tasmota ohne Broker:** Ob die vergeblichen Verbindungsversuche das Lesen des Zählers und die Web-API spürbar bremsen, ist
+  am echten Gerät nicht geprüft. Lücken fängt der Shelly auf.
 - **Verhalten von Venus beim Abmelden:** Dass der Alarm kommt und was die MultiPlus dann tun, ist an der Anlage noch
   nicht beobachtet.
 - **Echte Phasenwerte:** Bisher sah ESS drei gleiche Phasen. Mit Phasenausgleich zählt die Summe, die Aufteilung der
