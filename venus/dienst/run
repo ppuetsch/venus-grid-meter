@@ -1,0 +1,3 @@
+#!/bin/sh
+exec 2>&1
+PYTHONPATH=/data/apps/venus-grid-meter/src exec python3 -u -m venus_grid_meter /data/conf/venus-grid-meter.ini

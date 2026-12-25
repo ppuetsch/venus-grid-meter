@@ -1,0 +1,76 @@
+# venus-grid-meter
+
+[![CI](https://github.com/ppuetsch/venus-grid-meter/actions/workflows/ci.yml/badge.svg)](https://github.com/ppuetsch/venus-grid-meter/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/ppuetsch/venus-grid-meter/actions/workflows/codeql.yml/badge.svg)](https://github.com/ppuetsch/venus-grid-meter/actions/workflows/codeql.yml)
+
+Grid meter driver for Victron Venus OS that keeps working when one of its sources fails.
+
+**Status:** runs in tests with a real broker and D-Bus, and has run alongside the old driver on a GX device without
+registering. It has not controlled a battery yet.
+
+| Source | Path | Role |
+|---|---|---|
+| Utility meter, read by a Tasmota IR head | MQTT | leads: calibrated total power and energy counters |
+| Shelly 3EM (Gen1) | HTTP, polled directly | adds power, current and voltage per phase, takes over when the head goes quiet |
+
+| Failure | What Venus sees |
+|---|---|
+| IR head moved, Tasmota or broker down | Shelly values after at most about 4 seconds |
+| Shelly down | total from the utility meter, split evenly, no phase voltages or currents |
+| Both down | the meter leaves the D-Bus after about 5 seconds, so ESS stops regulating on an old value |
+| Source back | used again without a restart |
+
+**The trap this driver avoids:** Tasmota repeats the last meter value in its periodic telemetry message even when the IR
+head no longer sees the meter. A driver that trusts this message keeps reporting, say, 3 kW import, and ESS discharges
+the battery against it. Here only the messages Tasmota sends for each freshly decoded value count.
+
+It is written for one specific installation. The reasons behind each rule are in
+[docs/fachlogik.md](docs/fachlogik.md) (German).
+
+## Requirements
+
+- Venus OS 3.8x with root access. Tried on v3.86 (Python 3.12, paho-mqtt 2.0.0).
+- A Tasmota SML script that publishes the power immediately (precision + 16) and the counters only periodically:
+
+  ```text
+  1,77070100010800ff@1,Total consumption,Wh,Total_in,4
+  1,77070100020800ff@1,Total Feed,Wh,Total_out,4
+  1,77070100100700ff@1,Power,W,Power_curr,16
+  ```
+
+## Installation
+
+The scripts replace a driver installed in `/data/dbus-homeassistant` and can bring it back.
+
+```sh
+ssh root@venus mkdir -p /data/apps/venus-grid-meter
+tar cf - src venus | ssh root@venus tar xf - -C /data/apps/venus-grid-meter
+# Copy konfiguration.beispiel.ini to /data/conf/venus-grid-meter.ini, fill it in, chmod 600.
+ssh root@venus sh /data/apps/venus-grid-meter/venus/umschalten.sh   # switches back by itself if a source is missing
+ssh root@venus sh /data/apps/venus-grid-meter/venus/ausschalten.sh  # the way back
+```
+
+Log: `/var/log/venus-grid-meter/current`. State on the D-Bus: `/Source`, `/Sources/Ehz/Online`,
+`/Sources/Shelly/Online`, `/Sources/Deviation`.
+
+To try it without touching the system, `werkzeuge/mitlaufen.py` runs both sources and prints what the driver would
+report.
+
+## Development
+
+```sh
+uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run vulture && uv run pytest --cov
+```
+
+The tests in `tests/integration` start the real driver with a real Mosquitto and a private D-Bus, then move the IR head,
+stop the broker, hang the Shelly and kill processes:
+
+```sh
+docker build -t venus-grid-meter-test tests/integration
+docker run --rm -v "$PWD:/repo:ro" venus-grid-meter-test
+```
+
+GitHub Actions also runs mutation tests, CodeQL, Semgrep, Trivy, gitleaks, ShellCheck, actionlint, zizmor, OpenSSF
+Scorecard and, once a token is set, SonarQube Cloud.
+
+License: [AGPL-3.0](LICENSE)
