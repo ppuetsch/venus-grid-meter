@@ -55,23 +55,89 @@ stateDiagram-v2
 While the utility meter leads, it sets the total and the Shelly adds the phase values. The IR head counts as delivering no
 matter whether its readings arrive over MQTT or through the web API.
 
-## Modules
+## From boot to the running driver
 
-| Layer | Module | Task |
-|---|---|---|
-| Messages | `readings` | shared types, validation of untrusted JSON |
-| | `tasmota`, `shelly` | turn bytes into checked readings or an `UnusableMessageError`, nothing in between |
-| Decision | `reading_series` | latest value of a source and how long it has been delivering without a gap |
-| | `grid_meter` | chooses the source and combines sum and phases, without input or output; the time is passed in |
-| Sources | `utility_meter` | combines the two routes to the IR head |
-| | `mqtt_subscription` | first route: MQTT |
-| | `tasmota_polling` | second route: Tasmota's web API |
-| | `shelly_polling` | polls the Shelly |
-| | `http_polling`, `fault_log` | shared: polling once per second; logging only when a source fails or recovers |
-| Venus | `dbus_values` | translates a `GridState` into D-Bus paths |
-| | `venus` | registers the meter on the D-Bus, updates it and withdraws it |
-| Startup | `configuration` | addresses and credentials |
-| | `__main__` | connects everything, watchdog, exits on unexpected errors |
+```mermaid
+flowchart TB
+    boot["Venus OS boots"] --> rclocal["/data/rc.local"]
+    rclocal --> enable["venus/enable.sh"]
+    switch["venus/switch_over.sh<br>(once, by hand)"] --> enable
+    enable -->|"stops the old driver,<br>creates /service/venus-grid-meter"| supervisor["Venus service supervisor"]
+    supervisor -->|"starts, and restarts<br>after every exit"| run["venus/service/run"]
+    run -->|"python3 -m venus_grid_meter<br>/data/conf/venus-grid-meter.ini"| entry["__main__.py: main()"]
+
+    classDef driver fill:#dbeafe,stroke:#1d4ed8,color:#1e293b
+    class entry driver
+```
+
+`main()` loads the configuration, creates the `Driver`, starts the sources and then runs the GLib main loop until the
+process ends.
+
+## Which file calls which
+
+Solid arrows are calls, dotted arrows are readings on their way back to `__main__.py`.
+
+```mermaid
+flowchart TB
+    entry["__main__.py"]
+    configuration["configuration.py"]
+    utility["utility_meter.py"]
+    mqtt["mqtt_subscription.py"]
+    web["tasmota_polling.py"]
+    shellypoll["shelly_polling.py"]
+    http["http_polling.py"]
+    tasmota["tasmota.py"]
+    shelly["shelly.py"]
+    meter["grid_meter.py"]
+    values["dbus_values.py"]
+    venus["venus.py"]
+
+    entry -->|"1. load"| configuration
+    entry -->|"2. start"| utility
+    entry -->|"2. start"| shellypoll
+    entry -->|"3. decide"| meter
+    entry -->|"4. translate"| values
+    entry -->|"5. publish, withdraw"| venus
+
+    utility --> mqtt
+    utility --> web
+    mqtt -->|parse| tasmota
+    web -->|parse| tasmota
+    web -->|fetch| http
+    shellypoll -->|fetch| http
+    shellypoll -->|parse| shelly
+
+    utility -.->|UtilityMeterMessage| entry
+    shellypoll -.->|Phases| entry
+
+    classDef start fill:#1d4ed8,stroke:#1e3a8a,color:#ffffff
+    class entry start
+```
+
+Steps 1 and 2 happen once at startup, step 3 for every reading, steps 4 and 5 for every reading of the leading source.
+`grid_meter.py`, `dbus_values.py` and `venus.py` do not call each other: `__main__.py` passes the result of one to the
+next.
+
+| File | What it does | Called by | Calls |
+|---|---|---|---|
+| `__main__.py` | connects everything, hands readings to the main thread, watchdog, exits on unexpected errors | `venus/service/run` | `configuration`, `utility_meter`, `shelly_polling`, `grid_meter`, `dbus_values`, `venus` |
+| `configuration.py` | reads addresses and credentials from the ini file | `__main__` | |
+| `utility_meter.py` | combines the two routes to the IR head, switches the web API on while MQTT is silent | `__main__` | `mqtt_subscription`, `tasmota_polling`, `reading_series` |
+| `mqtt_subscription.py` | first route: receives the messages of the IR head from the broker | `utility_meter` | `tasmota`, `fault_log` |
+| `tasmota_polling.py` | second route: asks Tasmota's web API, passes on only changed values | `utility_meter` | `http_polling`, `tasmota`, `fault_log` |
+| `shelly_polling.py` | asks the Shelly every second | `__main__` | `http_polling`, `shelly`, `fault_log` |
+| `http_polling.py` | thread that repeats a poll every second, and a single HTTP request with a time limit | `tasmota_polling`, `shelly_polling` | |
+| `tasmota.py` | turns Tasmota's bytes into a checked `UtilityMeterMessage` | `mqtt_subscription`, `tasmota_polling` | `readings` |
+| `shelly.py` | turns the Shelly's bytes into checked `Phases` | `shelly_polling` | `readings` |
+| `grid_meter.py` | chooses the source, combines sum and phases into a `GridState`; no input or output, the time is passed in | `__main__` | `reading_series` |
+| `reading_series.py` | latest value of a source, and how long it has been delivering without a gap | `grid_meter`, `utility_meter` | |
+| `dbus_values.py` | translates a `GridState` into D-Bus paths | `__main__` | |
+| `venus.py` | registers the meter on the D-Bus, updates it and withdraws it | `__main__` | Victron's `vedbus` |
+| `readings.py` | shared types, validation of untrusted JSON, `UnusableMessageError` | `tasmota`, `shelly` | |
+| `fault_log.py` | logs only when a source fails or recovers, not every second | `mqtt_subscription`, `tasmota_polling`, `shelly_polling` | |
+
+`tools/shadow_run.py` takes the place of `__main__.py` for a trial run: it starts the same sources and prints the values
+instead of publishing them on the D-Bus.
 
 ## Where to change what
 
