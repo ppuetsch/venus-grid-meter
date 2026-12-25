@@ -20,21 +20,24 @@ def test_strom_bekommt_das_vorzeichen_der_leistung() -> None:
 
 @pytest.mark.parametrize("leistungen", [(1.0, 2.0), (1.0, 2.0, 3.0, 4.0), ()])
 def test_ohne_genau_drei_phasen_unbrauchbar(leistungen: tuple[float, ...]) -> None:
+    status = shelly_status(*leistungen)
     with pytest.raises(UnbrauchbareNachricht, match="drei Phasen"):
-        phasen_lesen(shelly_status(*leistungen))
+        phasen_lesen(status)
 
 
 def test_vom_shelly_fuer_ungueltig_erklaerte_phase_ist_unbrauchbar() -> None:
+    status = shelly_status(1, 2, 3, gueltig=False)
     with pytest.raises(UnbrauchbareNachricht, match="ungültig"):
-        phasen_lesen(shelly_status(1, 2, 3, gueltig=False))
+        phasen_lesen(status)
 
 
 @pytest.mark.parametrize(("feld", "groesster"), [("power", 50_000), ("current", 200), ("voltage", 500)])
 def test_unmoegliche_werte(feld: str, groesster: float) -> None:
     assert phasen_lesen(_status_mit(feld, groesster))
     for unmoeglicher in (groesster + 1, None, "5"):
+        status = _status_mit(feld, unmoeglicher)
         with pytest.raises(UnbrauchbareNachricht):
-            phasen_lesen(_status_mit(feld, unmoeglicher))
+            phasen_lesen(status)
 
 
 def _status_mit(feld: str, wert: object) -> bytes:

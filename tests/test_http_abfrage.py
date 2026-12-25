@@ -31,14 +31,17 @@ def test_zu_grosse_antwort_wird_abgeschnitten() -> None:
 def test_nicht_erreichbar() -> None:
     with socket.socket() as belegter:
         belegter.bind(("127.0.0.1", 0))
+        adresse = f"127.0.0.1:{belegter.getsockname()[1]}"
         with pytest.raises(OSError):  # noqa: PT011 (je nach Betriebssystem eine andere Unterklasse)
-            abrufen(f"127.0.0.1:{belegter.getsockname()[1]}", "/")
+            abrufen(adresse, "/")
 
 
 def test_stummes_geraet_haelt_die_abfrage_nicht_fest(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(http_abfrage, "ANTWORTFRIST", 0.1)
-    with socket.create_server(("127.0.0.1", 0)) as stummer, pytest.raises(TimeoutError):
-        abrufen(f"127.0.0.1:{stummer.getsockname()[1]}", "/")
+    with socket.create_server(("127.0.0.1", 0)) as stummer:
+        adresse = f"127.0.0.1:{stummer.getsockname()[1]}"
+        with pytest.raises(TimeoutError):
+            abrufen(adresse, "/")
 
 
 @pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")

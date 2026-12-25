@@ -4,7 +4,9 @@ ordner=$(dirname "$(realpath "$0")")
 SEKUNDEN_BIS_ZUR_UMKEHR=${SEKUNDEN_BIS_ZUR_UMKEHR:-60}
 
 meldet() {
-    dbus -y com.victronenergy.grid.ehz "$1" GetValue 2>/dev/null | grep -qE "(^|= )'?$2'?\$"
+    pfad=$1
+    erwarteter_wert=$2
+    dbus -y com.victronenergy.grid.ehz "$pfad" GetValue 2>/dev/null | grep -qE "(^|= )'?$erwarteter_wert'?\$"
 }
 
 auf_beide_quellen_warten() {

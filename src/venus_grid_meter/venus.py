@@ -20,6 +20,8 @@ PRODUKTNUMMER = 45094
 GERAETETYP_ET340 = 345
 """Produktnummer und Gerätetyp sind übernommen, mit ihnen regelt Venus bisher."""
 ANZAHL_AKTUALISIERUNGSNUMMERN = 256
+PFAD_AKTUALISIERUNGSNUMMER = "/UpdateIndex"
+PFAD_QUELLE = "/Source"
 
 
 def bus_verbinden() -> dbus.bus.BusConnection:
@@ -37,14 +39,16 @@ class Netzzaehlerdienst:
     def melden(self, werte: Werte) -> None:
         if self._dienst is None:
             self._dienst = _angemeldeter_dienst(self._bus, werte)
-            logging.info("Zähler angemeldet, Quelle %s", werte["/Source"])
+            logging.info("Zähler angemeldet, Quelle %s", werte[PFAD_QUELLE])
             return
-        if self._dienst["/Source"] != werte["/Source"]:
-            logging.warning("Quelle wechselt von %s zu %s", self._dienst["/Source"], werte["/Source"])
+        if self._dienst[PFAD_QUELLE] != werte[PFAD_QUELLE]:
+            logging.warning("Quelle wechselt von %s zu %s", self._dienst[PFAD_QUELLE], werte[PFAD_QUELLE])
         with self._dienst as sammelmeldung:
             for pfad, wert in werte.items():
                 sammelmeldung[pfad] = wert
-            sammelmeldung["/UpdateIndex"] = (self._dienst["/UpdateIndex"] + 1) % ANZAHL_AKTUALISIERUNGSNUMMERN
+            sammelmeldung[PFAD_AKTUALISIERUNGSNUMMER] = (
+                self._dienst[PFAD_AKTUALISIERUNGSNUMMER] + 1
+            ) % ANZAHL_AKTUALISIERUNGSNUMMERN
 
     def abmelden(self) -> None:
         if self._dienst is None:
@@ -72,7 +76,7 @@ def _angemeldeter_dienst(bus: dbus.bus.BusConnection, werte: Werte) -> VeDbusSer
     dienst.add_path("/DeviceType", GERAETETYP_ET340)
     dienst.add_path("/Role", "grid")
     dienst.add_path("/ErrorCode", 0)
-    dienst.add_path("/UpdateIndex", 0)
+    dienst.add_path(PFAD_AKTUALISIERUNGSNUMMER, 0)
     for pfad, wert in werte.items():
         dienst.add_path(pfad, wert)
     dienst.register()
