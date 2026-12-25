@@ -73,7 +73,8 @@ def test_abonniert_bei_jeder_verbindung(
 ) -> None:
     caplog.set_level(logging.INFO)
     verbinden(empfang, "Success")
-    assert aufrufe.pop("subscribe") == ("tele/zaehler/SENSOR",)
+    assert aufrufe["subscribe"] == ("tele/zaehler/SENSOR",)
+    del aufrufe["subscribe"]
 
     trennen(empfang)
     verbinden(empfang, "Success")

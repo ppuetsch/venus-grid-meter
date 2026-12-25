@@ -12,6 +12,7 @@ from venus_grid_meter.messwerte import (
     json_objekt_lesen,
 )
 
+ANZAHL_PHASEN = 3
 HOECHSTSTROM = 200
 HOECHSTSPANNUNG = 500
 
@@ -19,11 +20,10 @@ HOECHSTSPANNUNG = 500
 def phasen_lesen(nutzlast: bytes) -> Phasen:
     """Alle drei Phasen oder keine. Eine fehlende Phase verfälschte die Summe, ohne dass es jemand merkt."""
     zaehler = json_objekt_lesen(nutzlast).get("emeters")
-    match zaehler:
-        case [erste, zweite, dritte]:
-            return _phase(erste), _phase(zweite), _phase(dritte)
-        case _:
-            raise UnbrauchbareNachricht(f"drei Phasen erwartet: {str(zaehler)[:80]}")
+    if not isinstance(zaehler, list) or len(zaehler) != ANZAHL_PHASEN:
+        raise UnbrauchbareNachricht(f"drei Phasen erwartet: {str(zaehler)[:80]}")
+    erste, zweite, dritte = zaehler
+    return _phase(erste), _phase(zweite), _phase(dritte)
 
 
 def _phase(zaehler: object) -> Phase:

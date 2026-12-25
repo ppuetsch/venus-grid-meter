@@ -1,11 +1,11 @@
 # Dieselbe Python-Version wie Venus OS 3.8x, dazu D-Bus, Mosquitto und die Bibliothek von Victron.
 # docker build -t venus-grid-meter-test tests/integration
 # docker run --rm -v "$PWD:/repo:ro" venus-grid-meter-test
-FROM ubuntu:24.04
+FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
 RUN apt-get update && apt-get install -y --no-install-recommends \
     dbus mosquitto procps python3-dbus python3-gi python3-pip python3-pytest && rm -rf /var/lib/apt/lists/*
-# Ubuntu liefert paho-mqtt 1.6, Venus OS 2.0.0.
-RUN pip install --no-cache-dir --break-system-packages paho-mqtt==2.0.0
+COPY requirements.txt /tmp/
+RUN pip install --no-cache-dir --break-system-packages --require-hashes -r /tmp/requirements.txt
 ARG VELIB_COMMIT=17bbcd4c632d3eda484cde611dc78bf8c2ba469f
 ADD https://raw.githubusercontent.com/victronenergy/velib_python/${VELIB_COMMIT}/vedbus.py \
     https://raw.githubusercontent.com/victronenergy/velib_python/${VELIB_COMMIT}/ve_utils.py /velib/
