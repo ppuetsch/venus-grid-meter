@@ -82,13 +82,15 @@ def test_difference_to_a_value_from_before_the_fault_proves_nothing(
 
 
 def test_is_polled_regularly(monkeypatch: pytest.MonkeyPatch, tasmota: HttpDevice) -> None:
-    started: dict[str, Callable[[], None]] = {}
-    monkeypatch.setattr(tasmota_polling, "start_polling", started.__setitem__)
+    started: list[tuple[str, float, Callable[[], None]]] = []
+    monkeypatch.setattr(tasmota_polling, "start_polling", lambda *arguments: started.append(arguments))
     received: list[UtilityMeterMessage] = []
     start_tasmota_polling(tasmota.address, lambda: True, received.append)
 
+    [(name, interval, poll)] = started
+    assert (name, interval) == ("Tasmota", 1)
     for power in (1, 2):
         tasmota.response = tasmota_status(power)
-        started["Tasmota"]()
+        poll()
 
     assert [message.power for message in received] == [2]

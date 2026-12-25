@@ -106,6 +106,8 @@ class IrHead:
 class Shelly:
     def __init__(self) -> None:
         self.powers = (10.0, 20.0, 30.0)
+        self.flickers = False
+        """Real measurements never stay exactly the same, constant ones count as frozen."""
         self.hangs = False
         self.garbage: bytes | None = None
         self.port = free_port()
@@ -117,7 +119,9 @@ class Shelly:
     def _response(self) -> bytes:
         while self.hangs:
             time.sleep(0.1)
-        return self.garbage or shelly_status(*self.powers)
+        first, second, third = self.powers
+        flicker = int(time.monotonic()) % 2 / 10 if self.flickers else 0
+        return self.garbage or shelly_status(first + flicker, second, third)
 
     def stop(self) -> None:
         if self._server is not None:

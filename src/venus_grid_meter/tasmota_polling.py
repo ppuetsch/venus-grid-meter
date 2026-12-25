@@ -4,15 +4,18 @@ from collections.abc import Callable
 
 from venus_grid_meter.fault_log import FaultLog
 from venus_grid_meter.http_polling import FETCH_ERRORS, fetch, start_polling
+from venus_grid_meter.reading_series import Seconds
 from venus_grid_meter.tasmota import UtilityMeterMessage, parse_web_status
 
 STATUS_PATH = "/cm?cmnd=Status%208"
+POLLING_INTERVAL: Seconds = 1
+"""The utility meter takes new measurements this often itself."""
 
 type MessageReceiver = Callable[[UtilityMeterMessage], None]
 
 
 def start_tasmota_polling(address: str, is_needed: Callable[[], bool], receive: MessageReceiver) -> None:
-    start_polling("Tasmota", TasmotaPolling(address, is_needed, receive).poll_once)
+    start_polling("Tasmota", POLLING_INTERVAL, TasmotaPolling(address, is_needed, receive).poll_once)
 
 
 class TasmotaPolling:

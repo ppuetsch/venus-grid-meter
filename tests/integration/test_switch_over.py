@@ -99,6 +99,12 @@ def test_enabling_repeatedly_changes_nothing(venus: Venus) -> None:
     assert venus.rc_local.read_text() == before
 
 
+def test_stays_when_the_shelly_already_sets_the_pace(venus: Venus) -> None:
+    venus.report_sources("combined", 1)
+    assert venus.run("switch_over.sh") == 0
+    assert new_driver_is_active(venus)
+
+
 @pytest.mark.parametrize(("source", "shelly_online"), [("shelly", 1), ("utility_meter", 0)])
 def test_reverses_by_itself_if_a_source_is_missing(venus: Venus, source: str, shelly_online: int) -> None:
     venus.report_sources(source, shelly_online)

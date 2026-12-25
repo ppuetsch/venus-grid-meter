@@ -45,8 +45,7 @@ def test_mute_device_does_not_block_polling(monkeypatch: pytest.MonkeyPatch) -> 
 
 
 @pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
-def test_polling_continues_in_the_background(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(http_polling, "POLLING_INTERVAL", 0.01)
+def test_polling_continues_in_the_background() -> None:
     polling_threads: list[threading.Thread] = []
     polled_twice = threading.Event()
 
@@ -56,7 +55,7 @@ def test_polling_continues_in_the_background(monkeypatch: pytest.MonkeyPatch) ->
             polled_twice.set()
             sys.exit()  # Ends only the polling thread, which would otherwise outlive the test.
 
-    start_polling("Meter", poll)
+    start_polling("Meter", 0.01, poll)
 
     assert polled_twice.wait(timeout=5)
     polling_threads[0].join()
@@ -77,5 +76,5 @@ def test_pause_compensates_for_the_duration_of_the_poll(
     monkeypatch.setattr(http_polling, "sleep", pause)
     monkeypatch.setattr(http_polling, "monotonic", iter([100.0, 100.0 + poll_duration]).__next__)
     with pytest.raises(SystemExit):
-        http_polling._poll_forever(lambda: None)
+        http_polling._poll_forever(1, lambda: None)
     assert pauses == [pytest.approx(expected_pause)]

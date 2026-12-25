@@ -1,7 +1,11 @@
 """Translates the grid state into the paths under which Venus reads it."""
 
-from venus_grid_meter.grid_meter import GridState
+from venus_grid_meter.grid_meter import GridState, Source
 from venus_grid_meter.readings import Phase
+
+FAST_CONTROL_LOOP_MS = 200
+"""Below 250 ms the ESS control loop of Venus follows new values at once instead of every 2.5 s, see docs/design.md."""
+NORMAL_CONTROL_LOOP_MS = 1000
 
 type DbusPath = str
 type DbusValue = float | str | None
@@ -14,6 +18,7 @@ def dbus_values(state: GridState) -> DbusValues:
         "/Ac/Power": round(state.power, 1),
         "/Ac/Energy/Forward": None if state.totals is None else round(state.totals.imported, 4),
         "/Ac/Energy/Reverse": None if state.totals is None else round(state.totals.exported, 4),
+        "/RefreshTime": FAST_CONTROL_LOOP_MS if state.source is Source.COMBINED else NORMAL_CONTROL_LOOP_MS,
         "/Source": state.source.value,
         "/Sources/UtilityMeter/Online": int(state.utility_meter_online),
         "/Sources/Shelly/Online": int(state.shelly_online),

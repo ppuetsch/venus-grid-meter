@@ -9,22 +9,20 @@ from time import monotonic, sleep
 from venus_grid_meter.reading_series import Seconds
 from venus_grid_meter.readings import UnusableMessageError
 
-POLLING_INTERVAL: Seconds = 1
-"""Utility meter and Shelly 3EM take new measurements this often themselves."""
 RESPONSE_TIMEOUT: Seconds = 2
 MAX_RESPONSE_BYTES = 65_536
 FETCH_ERRORS = (OSError, HTTPException, UnusableMessageError)
 
 
-def start_polling(name: str, poll: Callable[[], None]) -> None:
-    threading.Thread(target=_poll_forever, args=(poll,), daemon=True, name=name).start()
+def start_polling(name: str, interval: Seconds, poll: Callable[[], None]) -> None:
+    threading.Thread(target=_poll_forever, args=(interval, poll), daemon=True, name=name).start()
 
 
-def _poll_forever(poll: Callable[[], None]) -> None:
+def _poll_forever(interval: Seconds, poll: Callable[[], None]) -> None:
     while True:
         started_at = monotonic()
         poll()
-        sleep(max(0, started_at + POLLING_INTERVAL - monotonic()))
+        sleep(max(0, started_at + interval - monotonic()))
 
 
 def fetch(address: str, path: str) -> bytes:

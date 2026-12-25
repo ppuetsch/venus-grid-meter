@@ -105,9 +105,31 @@ def test_both_sources_form_one_meter(installation: Installation) -> None:
     wait_until(lambda: value("/Ac/Power") == -900)
 
     assert value("/DeviceInstance") == 40
+    assert value("/RefreshTime") == 1000
     assert [value(f"/Ac/L{number}/Power") for number in (1, 2, 3)] == [-310, -300, -290]
     assert value("/Ac/L2/Voltage") == 226
     wait_until(lambda: value("/Ac/Energy/Forward") == pytest.approx(1234.6, abs=0.1))
+
+
+def test_shelly_sets_the_pace_until_it_contradicts_the_utility_meter(installation: Installation) -> None:
+    installation.shelly.flickers = True
+    wait_for_source("combined")
+    assert value("/RefreshTime") == 200
+    assert value("/Ac/Power") == pytest.approx(100, abs=0.3)
+
+    installation.shelly.powers = (1010, 20, 30)
+    wait_until(lambda: value("/Ac/Power") == pytest.approx(1100, abs=0.3))
+    wait_for_source("utility_meter")
+    assert value("/Ac/Power") == 100
+    assert value("/RefreshTime") == 1000
+
+
+def test_frozen_shelly_loses_the_lead(installation: Installation) -> None:
+    installation.shelly.flickers = True
+    wait_for_source("combined")
+    installation.shelly.flickers = False
+    wait_for_source("utility_meter")
+    assert value("/Sources/Shelly/Online") == 1
 
 
 def test_moved_ir_head(installation: Installation) -> None:

@@ -128,24 +128,72 @@ def test_silent_before_the_first_reading() -> None:
     assert GridMeter().is_silent(0)
 
 
-def test_deviation_starts_at_the_first_difference_and_follows_slowly() -> None:
+def test_deviation_only_while_the_shelly_delivers() -> None:
     meter = meter_led_by_utility_meter()
     assert published(meter.receive_utility_meter(1, live(0))).deviation == 60
-    assert published(meter.receive_utility_meter(2, live(-60))).deviation == pytest.approx(61)
-
-
-def test_deviation_starts_over_after_an_outage_of_the_shelly() -> None:
-    meter = meter_led_by_utility_meter()
-    meter.receive_utility_meter(1, live(0))
     assert published(meter.receive_utility_meter(3, live(0))).deviation is None
     meter.receive_shelly(4, phases(1, 1, 1))
-    assert published(meter.receive_utility_meter(4, live(0))).deviation == 3
+    assert published(meter.receive_utility_meter(4, live(0))).deviation == 60
 
 
 def test_no_deviation_without_the_utility_meter() -> None:
     meter = meter_led_by_utility_meter()
     assert published(meter.receive_utility_meter(1, live(0))).deviation == 60
     assert published(meter.receive_shelly(4, phases(1, 2, 3))).deviation is None
+
+
+def meter_led_by_both() -> GridMeter:
+    """The Shelly is 40 W below the utility meter. Last readings at second 30, the IR head 0.1 s earlier."""
+    meter = GridMeter()
+    for second in range(31):
+        meter.receive_utility_meter(second - 0.1, live(100))
+        meter.receive_shelly(second, phases(10 + second % 2 / 10, 20, 30))
+    return meter
+
+
+def test_shelly_sets_the_pace_and_the_utility_meter_the_level() -> None:
+    meter = meter_led_by_both()
+    state = published(meter.receive_shelly(31, phases(2010, 20, 30)))
+
+    assert state.source is Source.COMBINED
+    assert state.power == pytest.approx(2100, abs=0.2)
+    assert sum(phase.power for phase in state.phases) == pytest.approx(state.power)
+    assert state.phases[0].power - state.phases[1].power == pytest.approx(1990)
+    assert (state.utility_meter_online, state.shelly_online) == (True, True)
+    assert state.deviation == pytest.approx(-40, abs=0.2)
+
+
+def test_utility_meter_publishes_nothing_while_the_shelly_sets_the_pace() -> None:
+    assert meter_led_by_both().receive_utility_meter(30.9, live(100)) is None
+
+
+def test_utility_meter_leads_as_soon_as_the_shelly_goes_quiet() -> None:
+    meter = meter_led_by_both()
+    assert meter.receive_utility_meter(32.4, live(100)) is None
+    state = published(meter.receive_utility_meter(32.6, live(100)))
+    assert (state.source, state.power, state.shelly_online) == (Source.UTILITY_METER, 100, False)
+
+
+def test_frozen_shelly_only_adds_the_phases() -> None:
+    meter = meter_led_by_both()
+    for second in (31, 32):
+        meter.receive_utility_meter(second - 0.1, live(100))
+        assert published(meter.receive_shelly(second, phases(10, 20, 30))).source is Source.COMBINED
+    assert meter.receive_utility_meter(32.4, live(500)) is None
+    assert published(meter.receive_utility_meter(32.6, live(500))).source is Source.UTILITY_METER
+    assert meter.receive_shelly(33, phases(10, 20, 30)) is None
+
+
+def test_shelly_leads_alone_and_uncorrected_without_the_utility_meter() -> None:
+    meter = meter_led_by_both()
+    state = published(meter.receive_shelly(33, phases(1, 2, 3)))
+    assert (state.source, state.power, state.deviation) == (Source.SHELLY, 6, None)
+
+
+def test_both_lead_on_after_a_short_gap_of_the_utility_meter() -> None:
+    meter = meter_led_by_both()
+    assert meter.receive_utility_meter(32.5, live(100)) is None
+    assert published(meter.receive_shelly(33, phases(1, 2, 3))).source is Source.COMBINED
 
 
 type Event = tuple[float, bool, float]
@@ -165,8 +213,10 @@ def test_exactly_the_reading_just_received_is_published(events: list[Event]) -> 
             else meter.receive_shelly(now, phases(power, 0, 0))
         )
         if state is not None:
-            assert state.power == power
-            assert state.source is (Source.UTILITY_METER if from_utility_meter else Source.SHELLY)
+            correction = state.deviation if state.source is Source.COMBINED else 0
+            assert correction is not None
+            assert state.power == power - correction
+            assert (state.source is Source.UTILITY_METER) is from_utility_meter
             assert sum(phase.power for phase in state.phases) == pytest.approx(power, abs=1e-6)
             assert not meter.is_silent(now)
 

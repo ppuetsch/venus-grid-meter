@@ -11,7 +11,7 @@ reports() {
 
 wait_for_both_sources() {
     for _ in $(seq "$SECONDS_UNTIL_REVERSAL"); do
-        reports /Source utility_meter && reports /Sources/Shelly/Online 1 && return 0
+        reports /Source '(utility_meter|combined)' && reports /Sources/Shelly/Online 1 && return 0
         sleep 1
     done
     return 1

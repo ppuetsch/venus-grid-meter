@@ -1,3 +1,4 @@
+import pytest
 from sample_messages import phases
 
 from venus_grid_meter.dbus_values import dbus_values
@@ -19,6 +20,7 @@ def test_complete_state() -> None:
         "/Ac/Power": 60.0,
         "/Ac/Energy/Forward": 1234.5678,
         "/Ac/Energy/Reverse": 7654.3219,
+        "/RefreshTime": 1000,
         "/Source": "utility_meter",
         "/Sources/UtilityMeter/Online": 1,
         "/Sources/Shelly/Online": 1,
@@ -55,3 +57,12 @@ def test_decimal_places() -> None:
     assert values["/Ac/L3/Current"] == 1.24
     assert values["/Ac/L3/Voltage"] == 225.3
     assert values["/Sources/Deviation"] == 2
+
+
+@pytest.mark.parametrize(
+    ("source", "refresh_time"), [(Source.COMBINED, 200), (Source.UTILITY_METER, 1000), (Source.SHELLY, 1000)]
+)
+def test_fast_control_loop_only_with_both_sources(source: Source, refresh_time: int) -> None:
+    """Venus overshoots by up to 1150 W when the fast loop works with the late readings of the utility meter."""
+    values = dbus_values(GridState(source, 6, phases(1, 2, 3), None, True, True, None))
+    assert values["/RefreshTime"] == refresh_time
