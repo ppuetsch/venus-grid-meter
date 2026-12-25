@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Victron Venus OS grid meter driver with an independent fallback source"
 requires-python = ">=3.12"
 license = "AGPL-3.0-only"
-# Genau die Version, die Venus OS 3.8x mitbringt.
+# Exactly the version that ships with Venus OS 3.8x.
 dependencies = ["paho-mqtt==2.0.0"]
 
 [dependency-groups]
@@ -23,33 +23,33 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["ANN", "ARG", "B", "BLE", "C4", "C90", "E", "ERA", "F", "I", "N", "PERF", "PL", "PT", "PTH", "RET", "RUF", "S", "SIM", "TRY", "UP", "W"]
-ignore = ["RUF001", "RUF002", "RUF003", "N818", "TRY003", "TRY300", "TRY400"]
+ignore = ["TRY003", "TRY300", "TRY400"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S101", "PLR2004"]
-# Unerwartete Fehler werden dort nicht verschluckt, sie beenden den Prozess.
+# Unexpected errors are not swallowed there, they end the process.
 "src/venus_grid_meter/__main__.py" = ["BLE001"]
 
 [tool.mypy]
 strict = true
 python_version = "3.12"
 platform = "linux"
-mypy_path = "src:werkzeuge:tests:tests/integration"
+mypy_path = "src:tools:tests:tests/integration"
 explicit_package_bases = true
-files = ["src", "werkzeuge", "tests"]
+files = ["src", "tools", "tests"]
 
 [[tool.mypy.overrides]]
 module = ["dbus.*", "gi.*", "vedbus"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
-pythonpath = ["src", "werkzeuge"]
+pythonpath = ["src", "tools"]
 testpaths = ["tests"]
 
 [tool.coverage.run]
 branch = true
 source = ["src"]
-# Laufen nur am echten D-Bus, siehe tests/integration.
+# Only run on a real D-Bus, see tests/integration.
 omit = ["src/venus_grid_meter/__main__.py", "src/venus_grid_meter/venus.py"]
 
 [tool.coverage.report]
@@ -57,13 +57,13 @@ fail_under = 100
 show_missing = true
 
 [tool.vulture]
-paths = ["src", "werkzeuge"]
+paths = ["src", "tools"]
 min_confidence = 60
 ignore_names = ["on_connect", "on_disconnect", "on_message", "excepthook"]
 
 [tool.mutmut]
 source_paths = ["src"]
-# Nur am echten D-Bus geprüft, siehe tests/integration.
+# Only checked on a real D-Bus, see tests/integration.
 do_not_mutate = ["src/venus_grid_meter/__main__.py", "src/venus_grid_meter/venus.py"]
-also_copy = ["tests", "werkzeuge", "pyproject.toml", "konfiguration.beispiel.ini"]
+also_copy = ["tests", "tools", "pyproject.toml", "configuration.example.ini"]
 pytest_add_cli_args_test_selection = ["tests", "--ignore=tests/integration"]

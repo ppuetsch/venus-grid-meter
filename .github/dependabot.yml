@@ -19,5 +19,5 @@ updates:
     cooldown:
       default-days: 7
     ignore:
-      # Muss die Version bleiben, die Venus OS mitbringt.
+      # Must stay the version that ships with Venus OS.
       - dependency-name: paho-mqtt

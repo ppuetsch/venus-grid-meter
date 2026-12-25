@@ -14,8 +14,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  pruefen:
-    name: Unit-Tests, Typen und Format
+  check:
+    name: Unit tests, types and format
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -27,16 +27,16 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy
-      - name: Vulture (toter Code)
+      - name: Vulture (dead code)
         run: uv run vulture
       - run: uv run pytest --cov --cov-report=term --cov-report=xml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: abdeckung
+          name: coverage
           path: coverage.xml
 
-  ausfaelle:
-    name: Ausfälle am echten D-Bus und Broker
+  failures:
+    name: Failures on a real D-Bus and broker
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -46,8 +46,8 @@ jobs:
       - run: docker build -t venus-grid-meter-test tests/integration
       - run: docker run --rm -v "$PWD:/repo:ro" venus-grid-meter-test
 
-  skripte:
-    name: Shell-Skripte und Workflows
+  scripts:
+    name: Shell scripts and workflows
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -56,14 +56,14 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: ShellCheck
-        run: shellcheck --external-sources --source-path=SCRIPTDIR venus/*.sh venus/dienst/run venus/dienst/log/run
-      - name: actionlint (Syntax und Ausdrücke der Workflows)
+        run: shellcheck --external-sources --source-path=SCRIPTDIR venus/*.sh venus/service/run venus/service/log/run
+      - name: actionlint (workflow syntax and expressions)
         run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
-      - name: zizmor (Sicherheit der Workflows)
+      - name: zizmor (workflow security)
         run: uvx zizmor@1.33.1 --offline .github
 
-  sicherheit:
-    name: Sicherheit (Secrets, Abhängigkeiten, SAST)
+  security:
+    name: Security (secrets, dependencies, SAST)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -71,9 +71,9 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: gitleaks (Secrets im Verlauf)
+      - name: gitleaks (secrets in the history)
         run: docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f detect --source /repo --redact --no-banner
-      - name: Trivy (Schwachstellen, Secrets, Fehlkonfiguration)
+      - name: Trivy (vulnerabilities, secrets, misconfiguration)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
@@ -81,7 +81,7 @@ jobs:
           severity: MEDIUM,HIGH,CRITICAL
           exit-code: "1"
           ignore-unfixed: true
-      - name: Semgrep (OWASP-Regeln für Python und GitHub Actions)
+      - name: Semgrep (OWASP rules for Python and GitHub Actions)
         run: >-
           docker run --rm -v "$PWD:/src:ro" semgrep/semgrep@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402
           semgrep scan --error --metrics=off --config p/owasp-top-ten --config p/python --config p/github-actions .
@@ -90,13 +90,13 @@ jobs:
     name: SonarCloud
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: pruefen
+    needs: check
     env:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
     steps:
-      - name: Ohne Token überspringen (Forks, Dependabot, noch nicht eingerichtet)
+      - name: Skip without a token (forks, Dependabot)
         if: env.SONAR_TOKEN == ''
-        run: echo "::notice::SONAR_TOKEN fehlt, SonarCloud wird übersprungen."
+        run: echo "::notice::SONAR_TOKEN is missing, skipping SonarCloud."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: env.SONAR_TOKEN != ''
         with:
@@ -105,6 +105,6 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: env.SONAR_TOKEN != ''
         with:
-          name: abdeckung
+          name: coverage
       - uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
         if: env.SONAR_TOKEN != ''

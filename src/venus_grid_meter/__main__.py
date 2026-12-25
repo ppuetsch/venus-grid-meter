@@ -1,4 +1,4 @@
-"""Startet den Treiber: python -m venus_grid_meter <Konfigurationsdatei>"""
+"""Starts the driver: python -m venus_grid_meter <configuration file>"""
 
 import logging
 import os
@@ -13,89 +13,89 @@ from time import monotonic
 from dbus.mainloop.glib import DBusGMainLoop
 from gi.repository import GLib
 
-from venus_grid_meter.dbus_werte import dbus_werte
-from venus_grid_meter.ehz import Ehzmeldung
-from venus_grid_meter.ehz_quelle import ehz_quelle_starten
-from venus_grid_meter.konfiguration import Konfiguration, konfiguration_laden
-from venus_grid_meter.messreihe import Zeitpunkt
-from venus_grid_meter.messwerte import Phasen
-from venus_grid_meter.netzzaehler import Netzstand, Netzzaehler
-from venus_grid_meter.shelly_abfrage import shelly_abfrage_starten
-from venus_grid_meter.venus import Netzzaehlerdienst, bus_verbinden
+from venus_grid_meter.configuration import Configuration, load_configuration
+from venus_grid_meter.dbus_values import dbus_values
+from venus_grid_meter.grid_meter import GridMeter, GridState
+from venus_grid_meter.reading_series import Timestamp
+from venus_grid_meter.readings import Phases
+from venus_grid_meter.shelly_polling import start_shelly_polling
+from venus_grid_meter.tasmota import UtilityMeterMessage
+from venus_grid_meter.utility_meter import start_utility_meter
+from venus_grid_meter.venus import GridMeterService, connect_bus
 
-TAKT_MILLISEKUNDEN = 500
-TAKT_GILT_ALS_HAENGEND_NACH = 10
-"""Sekunden. Ein hängender Treiber stünde mit eingefrorenen Werten auf dem Bus."""
+TICK_MILLISECONDS = 500
+HANGING_AFTER_SECONDS = 10
+"""A hanging driver would stay on the bus with frozen values."""
 
 
-class Treiber:
-    """Läuft nur im Hauptthread, denn weder D-Bus noch Netzzaehler vertragen gleichzeitige Zugriffe."""
+class Driver:
+    """Runs in the main thread only, neither D-Bus nor GridMeter tolerate concurrent access."""
 
     def __init__(self) -> None:
-        self._netzzaehler = Netzzaehler()
-        self._dienst = Netzzaehlerdienst(bus_verbinden())
+        self._grid_meter = GridMeter()
+        self._service = GridMeterService(connect_bus())
 
-    def ehz_empfangen(self, zeitpunkt: Zeitpunkt, meldung: Ehzmeldung) -> None:
-        self._melden(self._netzzaehler.ehz_empfangen(zeitpunkt, meldung))
+    def receive_utility_meter(self, received_at: Timestamp, message: UtilityMeterMessage) -> None:
+        self._publish(self._grid_meter.receive_utility_meter(received_at, message))
 
-    def shelly_empfangen(self, zeitpunkt: Zeitpunkt, phasen: Phasen) -> None:
-        self._melden(self._netzzaehler.shelly_empfangen(zeitpunkt, phasen))
+    def receive_shelly(self, received_at: Timestamp, phases: Phases) -> None:
+        self._publish(self._grid_meter.receive_shelly(received_at, phases))
 
-    def takt(self) -> None:
-        _frist_bis_zum_naechsten_takt_setzen()
-        if self._netzzaehler.ist_verstummt(monotonic()):
-            self._dienst.abmelden()
+    def tick(self) -> None:
+        _set_deadline_for_next_tick()
+        if self._grid_meter.is_silent(monotonic()):
+            self._service.withdraw()
 
-    def _melden(self, stand: Netzstand | None) -> None:
-        if stand is not None:
-            self._dienst.melden(dbus_werte(stand))
+    def _publish(self, state: GridState | None) -> None:
+        if state is not None:
+            self._service.publish(dbus_values(state))
 
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    threading.excepthook = lambda fehler: _prozess_beenden(fehler.exc_value)
+    threading.excepthook = lambda failure: _exit_process(failure.exc_value)
     DBusGMainLoop(set_as_default=True)
-    _messen_und_melden(konfiguration_laden(Path(sys.argv[1])))
+    _measure_and_publish(load_configuration(Path(sys.argv[1])))
 
 
-def _messen_und_melden(konfiguration: Konfiguration) -> None:
-    treiber = Treiber()
-    ehz_quelle_starten(konfiguration, _im_hauptthread(treiber.ehz_empfangen))
-    shelly_abfrage_starten(konfiguration.shelly_adresse, _im_hauptthread(treiber.shelly_empfangen))
-    GLib.timeout_add(TAKT_MILLISEKUNDEN, _oder_beenden(treiber.takt, wiederholen=True))
+def _measure_and_publish(configuration: Configuration) -> None:
+    driver = Driver()
+    start_utility_meter(configuration, _in_main_thread(driver.receive_utility_meter))
+    start_shelly_polling(configuration.shelly_address, _in_main_thread(driver.receive_shelly))
+    GLib.timeout_add(TICK_MILLISECONDS, _or_exit(driver.tick, repeat=True))
     GLib.MainLoop().run()
 
 
-def _im_hauptthread[Messung](verarbeiten: Callable[[Zeitpunkt, Messung], None]) -> Callable[[Messung], None]:
-    """Der Zeitpunkt gilt ab Empfang, damit ein Stau im Hauptthread alte Werte nicht frisch aussehen lässt."""
+def _in_main_thread[Reading](process: Callable[[Timestamp, Reading], None]) -> Callable[[Reading], None]:
+    """Takes the time on receipt, so that a backlog in the main thread does not make old values look fresh."""
 
-    def uebergeben(messung: Messung) -> None:
-        empfangen_um = monotonic()
-        GLib.idle_add(_oder_beenden(lambda: verarbeiten(empfangen_um, messung), wiederholen=False))
+    def hand_over(reading: Reading) -> None:
+        received_at = monotonic()
+        GLib.idle_add(_or_exit(lambda: process(received_at, reading), repeat=False))
 
-    return uebergeben
-
-
-def _frist_bis_zum_naechsten_takt_setzen() -> None:
-    """Läuft die Frist ab, beendet der Kernel den Prozess. Das wirkt auch, wenn Python selbst feststeckt."""
-    signal.alarm(TAKT_GILT_ALS_HAENGEND_NACH)
+    return hand_over
 
 
-def _oder_beenden(aufgabe: Callable[[], None], *, wiederholen: bool) -> Callable[[], bool]:
-    """GLib verschluckt Ausnahmen und meldet dann für immer die letzten Werte. Lieber neu starten."""
+def _set_deadline_for_next_tick() -> None:
+    """If it expires, the kernel ends the process. That works even when Python itself is stuck."""
+    signal.alarm(HANGING_AFTER_SECONDS)
 
-    def ausfuehren() -> bool:
+
+def _or_exit(task: Callable[[], None], *, repeat: bool) -> Callable[[], bool]:
+    """GLib swallows exceptions and would then report the last values forever. Better to restart."""
+
+    def run() -> bool:
         try:
-            aufgabe()
-        except Exception as fehler:
-            _prozess_beenden(fehler)
-        return wiederholen
+            task()
+        except Exception as error:
+            _exit_process(error)
+        return repeat
 
-    return ausfuehren
+    return run
 
 
-def _prozess_beenden(fehler: BaseException | None) -> None:
-    traceback.print_exception(fehler)
+def _exit_process(error: BaseException | None) -> None:
+    traceback.print_exception(error)
     os._exit(1)
 
 

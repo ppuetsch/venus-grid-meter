@@ -1,39 +1,39 @@
-"""Statusantwort des Shelly 3EM (Gen1)."""
+"""Status response of the Shelly 3EM (Gen1)."""
 
 from math import copysign
 
-from venus_grid_meter.messwerte import (
-    HOECHSTLEISTUNG,
+from venus_grid_meter.readings import (
+    MAX_POWER,
     Phase,
-    Phasen,
-    UnbrauchbareNachricht,
-    als_objekt,
-    als_zahl,
-    json_objekt_lesen,
+    Phases,
+    UnusableMessageError,
+    as_number,
+    as_object,
+    parse_json_object,
 )
 
-ANZAHL_PHASEN = 3
-HOECHSTSTROM = 200
-HOECHSTSPANNUNG = 500
+PHASE_COUNT = 3
+MAX_CURRENT = 200
+MAX_VOLTAGE = 500
 
 
-def phasen_lesen(nutzlast: bytes) -> Phasen:
-    """Alle drei Phasen oder keine. Eine fehlende Phase verfälschte die Summe, ohne dass es jemand merkt."""
-    zaehler = json_objekt_lesen(nutzlast).get("emeters")
-    if not isinstance(zaehler, list) or len(zaehler) != ANZAHL_PHASEN:
-        raise UnbrauchbareNachricht(f"drei Phasen erwartet: {str(zaehler)[:80]}")
-    erste, zweite, dritte = zaehler
-    return _phase(erste), _phase(zweite), _phase(dritte)
+def parse_phases(payload: bytes) -> Phases:
+    """All three phases or none. A missing phase would falsify the sum without anyone noticing."""
+    meters = parse_json_object(payload).get("emeters")
+    if not isinstance(meters, list) or len(meters) != PHASE_COUNT:
+        raise UnusableMessageError(f"three phases expected: {str(meters)[:80]}")
+    first, second, third = meters
+    return _phase(first), _phase(second), _phase(third)
 
 
-def _phase(zaehler: object) -> Phase:
-    werte = als_objekt(zaehler)
-    if werte.get("is_valid") is not True:
-        raise UnbrauchbareNachricht("Shelly erklärt eine Phase für ungültig")
-    leistung = als_zahl(werte.get("power"), HOECHSTLEISTUNG)
-    strombetrag = als_zahl(werte.get("current"), HOECHSTSTROM)
+def _phase(meter: object) -> Phase:
+    values = as_object(meter)
+    if values.get("is_valid") is not True:
+        raise UnusableMessageError("Shelly reports a phase as invalid")
+    power = as_number(values.get("power"), MAX_POWER)
+    current_magnitude = as_number(values.get("current"), MAX_CURRENT)
     return Phase(
-        leistung=leistung,
-        strom=copysign(strombetrag, leistung),
-        spannung=als_zahl(werte.get("voltage"), HOECHSTSPANNUNG),
+        power=power,
+        current=copysign(current_magnitude, power),
+        voltage=as_number(values.get("voltage"), MAX_VOLTAGE),
     )

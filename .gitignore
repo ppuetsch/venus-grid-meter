@@ -8,5 +8,5 @@ __pycache__/
 coverage.xml
 mutants/
 
-# Enthält das Passwort des Brokers und bleibt lokal.
-/konfiguration.ini
+# Contains the broker password and stays local.
+/configuration.ini

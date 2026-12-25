@@ -26,8 +26,8 @@ head no longer sees the meter. A driver that trusts this message keeps reporting
 the battery against it. Here only the messages Tasmota sends for each freshly decoded value count. The web API
 repeats old values too, so a value read there counts only if it differs from the previous one.
 
-It is written for one specific installation. The reasons behind each rule are in
-[docs/fachlogik.md](docs/fachlogik.md) (German).
+It is written for one specific installation. [src/venus_grid_meter](src/venus_grid_meter/README.md) shows how the modules
+work together, [docs/design.md](docs/design.md) gives the reasons behind each rule.
 
 ## Requirements
 
@@ -47,15 +47,15 @@ The scripts replace a driver installed in `/data/dbus-homeassistant` and can bri
 ```sh
 ssh root@venus mkdir -p /data/apps/venus-grid-meter
 tar cf - src venus | ssh root@venus tar xf - -C /data/apps/venus-grid-meter
-# Copy konfiguration.beispiel.ini to /data/conf/venus-grid-meter.ini, fill it in, chmod 600.
-ssh root@venus sh /data/apps/venus-grid-meter/venus/umschalten.sh   # switches back by itself if a source is missing
-ssh root@venus sh /data/apps/venus-grid-meter/venus/ausschalten.sh  # the way back
+# Copy configuration.example.ini to /data/conf/venus-grid-meter.ini, fill it in, chmod 600.
+ssh root@venus sh /data/apps/venus-grid-meter/venus/switch_over.sh  # switches back by itself if a source is missing
+ssh root@venus sh /data/apps/venus-grid-meter/venus/disable.sh      # the way back
 ```
 
-Log: `/var/log/venus-grid-meter/current`. State on the D-Bus: `/Source`, `/Sources/Ehz/Online`,
+Log: `/var/log/venus-grid-meter/current`. State on the D-Bus: `/Source`, `/Sources/UtilityMeter/Online`,
 `/Sources/Shelly/Online`, `/Sources/Deviation`.
 
-To try it without touching the system, `werkzeuge/mitlaufen.py` runs both sources and prints what the driver would
+To try it without touching the system, `tools/shadow_run.py` runs both sources and prints what the driver would
 report.
 
 ## Development
@@ -73,6 +73,6 @@ docker run --rm -v "$PWD:/repo:ro" venus-grid-meter-test
 ```
 
 GitHub Actions also runs mutation tests, CodeQL, Semgrep, Trivy, gitleaks, ShellCheck, actionlint, zizmor, OpenSSF
-Scorecard and, once a token is set, SonarQube Cloud.
+Scorecard and SonarQube Cloud.
 
 License: [AGPL-3.0](LICENSE)

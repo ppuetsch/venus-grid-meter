@@ -1,4 +1,4 @@
-"""Meldet den Netzzähler am D-Bus von Venus OS an und ab."""
+"""Registers the grid meter on the D-Bus of Venus OS and withdraws it."""
 
 import logging
 import os
@@ -8,76 +8,74 @@ from pathlib import Path
 import dbus
 
 from venus_grid_meter import __version__
-from venus_grid_meter.dbus_werte import Werte
+from venus_grid_meter.dbus_values import DbusValues
 
 sys.path.insert(1, "/opt/victronenergy/dbus-systemcalc-py/ext/velib_python")
 from vedbus import VeDbusService
 
-DIENSTNAME = "com.victronenergy.grid.ehz"
-GERAETEINSTANZ = 40
-"""Wie beim abgelösten Treiber, damit VRM und Home Assistant denselben Zähler sehen."""
-PRODUKTNUMMER = 45094
-GERAETETYP_ET340 = 345
-"""Produktnummer und Gerätetyp sind übernommen, mit ihnen regelt Venus bisher."""
-ANZAHL_AKTUALISIERUNGSNUMMERN = 256
-PFAD_AKTUALISIERUNGSNUMMER = "/UpdateIndex"
-PFAD_QUELLE = "/Source"
+SERVICE_NAME = "com.victronenergy.grid.utility_meter"
+DEVICE_INSTANCE = 40
+"""Same as the replaced driver, so that VRM and Home Assistant see the same meter."""
+PRODUCT_ID = 45094
+DEVICE_TYPE_ET340 = 345
+"""Product id and device type are taken over from the replaced driver, Venus has been regulating with them."""
+UPDATE_INDEX_COUNT = 256
+UPDATE_INDEX_PATH = "/UpdateIndex"
+SOURCE_PATH = "/Source"
 
 
-def bus_verbinden() -> dbus.bus.BusConnection:
-    """In Tests läuft ein eigener Bus, auf dem GX-Gerät immer der Systembus."""
+def connect_bus() -> dbus.bus.BusConnection:
+    """Tests run their own bus, the GX device always uses the system bus."""
     return dbus.SessionBus() if "DBUS_SESSION_BUS_ADDRESS" in os.environ else dbus.SystemBus()
 
 
-class Netzzaehlerdienst:
-    """Steht nur auf dem Bus, solange es Messwerte gibt. So hält es auch Victrons Treiber dbus-cgwacs."""
+class GridMeterService:
+    """Is on the bus only while there are readings. Victron's own driver dbus-cgwacs does the same."""
 
     def __init__(self, bus: dbus.bus.BusConnection) -> None:
         self._bus = bus
-        self._dienst: VeDbusService | None = None
+        self._service: VeDbusService | None = None
 
-    def melden(self, werte: Werte) -> None:
-        if self._dienst is None:
-            self._dienst = _angemeldeter_dienst(self._bus, werte)
-            logging.info("Zähler angemeldet, Quelle %s", werte[PFAD_QUELLE])
+    def publish(self, values: DbusValues) -> None:
+        if self._service is None:
+            self._service = _registered_service(self._bus, values)
+            logging.info("Meter registered, source %s", values[SOURCE_PATH])
             return
-        if self._dienst[PFAD_QUELLE] != werte[PFAD_QUELLE]:
-            logging.warning("Quelle wechselt von %s zu %s", self._dienst[PFAD_QUELLE], werte[PFAD_QUELLE])
-        with self._dienst as sammelmeldung:
-            for pfad, wert in werte.items():
-                sammelmeldung[pfad] = wert
-            sammelmeldung[PFAD_AKTUALISIERUNGSNUMMER] = (
-                self._dienst[PFAD_AKTUALISIERUNGSNUMMER] + 1
-            ) % ANZAHL_AKTUALISIERUNGSNUMMERN
+        if self._service[SOURCE_PATH] != values[SOURCE_PATH]:
+            logging.warning("Source changes from %s to %s", self._service[SOURCE_PATH], values[SOURCE_PATH])
+        with self._service as combined_update:
+            for path, value in values.items():
+                combined_update[path] = value
+            combined_update[UPDATE_INDEX_PATH] = (self._service[UPDATE_INDEX_PATH] + 1) % UPDATE_INDEX_COUNT
 
-    def abmelden(self) -> None:
-        if self._dienst is None:
+    def withdraw(self) -> None:
+        if self._service is None:
             return
-        logging.error("Keine Quelle liefert mehr, Zähler abgemeldet")
-        self._dienst.__del__()  # Der von velib_python vorgesehene Weg, siehe Kommentar dort.
-        self._dienst = None
+        logging.error("No source delivers any more, meter withdrawn")
+        self._service.__del__()  # The way velib_python intends it, see the comment there.
+        self._service = None
 
 
-def _angemeldeter_dienst(bus: dbus.bus.BusConnection, werte: Werte) -> VeDbusService:
-    """Erst mit Messwerten sichtbar, damit Venus nie eine erfundene Null regelt."""
-    dienst = VeDbusService(DIENSTNAME, bus, register=False)
-    dienst.add_mandatory_paths(
+def _registered_service(bus: dbus.bus.BusConnection, values: DbusValues) -> VeDbusService:
+    """Becomes visible only with readings, so that Venus never regulates on an invented zero."""
+    service = VeDbusService(SERVICE_NAME, bus, register=False)
+    service.add_mandatory_paths(
         processname=str(Path(__file__).parent),
         processversion=f"{__version__}, Python {sys.version.split()[0]}",
         connection="MQTT + HTTP",
-        deviceinstance=GERAETEINSTANZ,
-        productid=PRODUKTNUMMER,
+        deviceinstance=DEVICE_INSTANCE,
+        productid=PRODUCT_ID,
         productname="Grid meter",
         firmwareversion=__version__,
         hardwareversion=None,
         connected=1,
     )
-    dienst.add_path("/CustomName", "Grid meter")
-    dienst.add_path("/DeviceType", GERAETETYP_ET340)
-    dienst.add_path("/Role", "grid")
-    dienst.add_path("/ErrorCode", 0)
-    dienst.add_path(PFAD_AKTUALISIERUNGSNUMMER, 0)
-    for pfad, wert in werte.items():
-        dienst.add_path(pfad, wert)
-    dienst.register()
-    return dienst
+    service.add_path("/CustomName", "Grid meter")
+    service.add_path("/DeviceType", DEVICE_TYPE_ET340)
+    service.add_path("/Role", "grid")
+    service.add_path("/ErrorCode", 0)
+    service.add_path(UPDATE_INDEX_PATH, 0)
+    for path, value in values.items():
+        service.add_path(path, value)
+    service.register()
+    return service
