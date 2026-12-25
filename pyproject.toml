@@ -2,9 +2,9 @@
 name = "venus-grid-meter"
 version = "0.1.0"
 description = "Victron Venus OS grid meter driver with an independent fallback source"
-requires-python = ">=3.12"
-license = "AGPL-3.0-only"
 # Exactly the version that ships with Venus OS 3.8x.
+requires-python = "==3.12.*"
+license = "AGPL-3.0-only"
 dependencies = ["paho-mqtt==2.0.0"]
 
 [dependency-groups]
